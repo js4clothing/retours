@@ -50,10 +50,11 @@ function envoyer(brut) {
   }
   scannes.set(code, { date: maintenant(), nom: '', attente: true });
   cur = code; beep(880, 140);
-  show('ok', '✅ Scanné — en stock', code, '', 'Enregistrement dans le Sheet…', false);
+  show('ok', '✅ Scanné — en stock', code, '', 'Enregistrement dans le Sheet…', true);
   dessiner();
   file = file.then(() => api({ a: 'scan', code })).then(r => {
     const qui = [r.nom, r.prod].filter(Boolean).join(' — ');
+    if (!scannes.has(code)) return;   // annulé entre-temps
     if (!r.ok) {
       scannes.delete(code); dessiner(); beep(220, 300);
       show('err', '❌ ' + (r.msg || 'Code inconnu'), code, 'Ce colis n’a pas été mis en stock.', '', false);

@@ -84,11 +84,20 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sca
 $('okb').onclick = () => { const i = $('code'); envoyer(i.value); i.value = ''; i.blur(); };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('okb').click(); });
 $('cleBtn').onclick = () => ouvrirSetup('');
-$('undo').onclick = async () => {
+// Annulation immédiate à l'écran, envoi au Sheet en arrière-plan (dans l'ordre des scans).
+$('undo').onclick = () => {
   if (!cur) return;
-  const c = cur;
-  try { await file; await api({ a: 'annuler', code: c }); scannes.delete(c); dessiner(); show('deja', '↩️ Scan annulé', c, 'Le colis revient dans le Suivi de retour.', '', false); }
-  catch (e) { show('err', '❌ Annulation impossible', c, String(e.message || e), '', true); }
+  const c = cur, avant = scannes.get(c);
+  cur = ''; scannes.delete(c); dessiner(); beep(600, 120);
+  show('deja', '↩️ Scan annulé', c, 'Le colis revient dans le Suivi de retour.', 'Mise à jour du Sheet…', false);
+  file = file.then(() => api({ a: 'annuler', code: c })).then(() => {
+    const m = $('res').querySelector('.m');
+    if ($('res').querySelector('.c').textContent === c && m.textContent === 'Mise à jour du Sheet…') m.textContent = 'Sheet mis à jour.';
+  }).catch(e => {
+    if (avant) { scannes.set(c, avant); dessiner(); }
+    beep(220, 300);
+    show('err', '❌ Annulation non enregistrée', c, 'Le colis reste en stock. Réessaie.', String(e.message || e), false);
+  });
 };
 $('cleOk').onclick = async () => {
   const v = $('cleIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
