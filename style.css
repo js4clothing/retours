@@ -34,7 +34,9 @@ body{margin:0;min-height:100vh;color:var(--txt);font:16px/1.45 Inter,-apple-syst
 @keyframes b{from{transform:translateY(-80px)}to{transform:translateY(80px)}}
 @media (prefers-reduced-motion:reduce){#cam .ligne{animation:none}}
 #cam .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:28px;color:var(--muted);font-size:15px}
-#cam .msg::before{content:"";width:64px;height:64px;border:3px solid #333;border-top-color:var(--red);border-radius:50%;animation:tour 1.4s linear infinite}
+#cam .msg{cursor:pointer}
+#cam .msg::before{content:"\25B6\FE0E";display:flex;align-items:center;justify-content:center;width:68px;height:68px;border-radius:4px;background:var(--red);color:#fff;font-size:26px;line-height:1;padding-left:4px;box-sizing:border-box;box-shadow:0 0 0 6px rgba(225,6,0,.18)}
+#cam .msg:active::before{background:var(--red2);transform:scale(.95)}
 @keyframes tour{to{transform:rotate(360deg)}}
 
 /* Boutons : rouge du store, coins presque carrés, Oswald majuscule */

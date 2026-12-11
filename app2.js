@@ -73,13 +73,14 @@ function arreter() {
   scanning = false; cancelAnimationFrame(raf);
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   $('v').srcObject = null; $('cam').classList.remove('on');
-  const m = $('camMsg'); m.style.display = 'flex'; m.innerHTML = '<div>Scanner arrêté.<br>Touche « Démarrer le scan » pour reprendre.</div>';
+  const m = $('camMsg'); m.style.display = 'flex'; m.innerHTML = '<div>Scanner arrêté.<br>Touche le carré rouge pour reprendre.</div>';
   majBouton();
 }
 
 function ouvrirSetup(msg) { $('setup').style.display = 'block'; $('cleErr').textContent = msg || ''; $('cleIn').value = cle; }
 
 $('toggle').onclick = () => { if (scanning) arreter(); else demarrer(); };
+$('camMsg').onclick = () => { if (!scanning) demarrer(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && scanning) arreter(); });
 $('okb').onclick = () => { const i = $('code'); envoyer(i.value); i.value = ''; i.blur(); };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('okb').click(); });
