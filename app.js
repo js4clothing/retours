@@ -12,21 +12,24 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ 
 function propre(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function maintenant() { const d = new Date(), p = n => String(n).padStart(2, '0'); return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
-// Sons type scanner de caisse : notes courtes, propres, sans « clic » (enveloppe douce).
-function note(freq, debut, duree, vol, forme) {
-  const t = audio.currentTime + debut, o = audio.createOscillator(), g = audio.createGain();
-  o.type = forme || 'sine'; o.frequency.setValueAtTime(freq, t);
+// Son choisi : « Scanner de caisse » (bip carré ~2,7 kHz, adouci par un filtre). Même famille pour les autres cas.
+function note(freq, debut, duree, vol, forme, lp) {
+  const t = audio.currentTime + 0.01 + debut, o = audio.createOscillator(), g = audio.createGain();
+  o.type = forme || 'square'; o.frequency.setValueAtTime(freq, t);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+  g.gain.setValueAtTime(vol, t + Math.max(0.005, duree * 0.6));
   g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
-  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + duree + 0.02);
+  let fin = o;
+  if (lp) { const f = audio.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; o.connect(f); fin = f; }
+  fin.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + duree + 0.03);
 }
 const SONS = {
-  ok:     () => { note(1760, 0, 0.09, 0.32); note(2637, 0.075, 0.14, 0.26); },          // bip-biip montant net
-  deja:   () => { note(988, 0, 0.11, 0.3, 'triangle'); note(988, 0.16, 0.11, 0.3, 'triangle'); }, // double bip
-  err:    () => { note(392, 0, 0.18, 0.32, 'triangle'); note(262, 0.17, 0.28, 0.32, 'triangle'); }, // descendant grave
-  annule: () => { note(1319, 0, 0.08, 0.22); note(880, 0.07, 0.12, 0.2); },               // petit bip descendant
-  vide:   () => { note(20, 0, 0.02, 0.0002); }
+  ok:     () => note(2730, 0, 0.13, 0.22, 'square', 5000),                                           // bip de caisse
+  deja:   () => { note(2730, 0, 0.07, 0.2, 'square', 5000); note(2730, 0.12, 0.07, 0.2, 'square', 5000); }, // bip-bip
+  err:    () => note(620, 0, 0.42, 0.24, 'square', 2200),                                            // buzz grave
+  annule: () => note(1800, 0, 0.09, 0.18, 'square', 4000),                                           // petit bip
+  vide:   () => note(20, 0, 0.02, 0.0002, 'sine')
 };
 function beep(f) {
   try {
