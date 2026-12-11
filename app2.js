@@ -51,7 +51,7 @@ async function boucle() {
 
 function majBouton() {
   const b = $('toggle');
-  b.textContent = scanning ? '⏸ Arrêter le scan' : '▶️ Démarrer le scan';
+  b.textContent = scanning ? '■ Arrêter le scan' : 'Démarrer le scan →';
   b.classList.toggle('stop', scanning);
 }
 
