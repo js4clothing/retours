@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#0e1116">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <div class="top"><h1>Retours JS4</h1><button id="cleBtn">Clé</button></div>
@@ -19,8 +19,9 @@
 <div id="cam">
   <video id="v" playsinline muted></video>
   <div class="vise" id="vise"></div><div class="ligne" id="ligne"></div>
-  <div class="msg" id="camMsg"><div>Vise le code-barres de l’étiquette Ameex.<br>Il est lu tout seul.</div><button class="go" id="start">📷 Ouvrir la caméra</button></div>
+  <div class="msg" id="camMsg"><div>Vise le QR code de l’étiquette Ameex.<br>Il est lu tout seul.</div></div>
 </div>
+<div class="ctl"><button class="go" id="toggle">▶️ Démarrer le scan</button></div>
 <div class="aide">Un colis scanné passe « en stock » et sort du Suivi de retour.</div>
 
 <div class="man"><input id="code" placeholder="ou tape le code colis" autocomplete="off" autocapitalize="characters" enterkeyhint="send"><button id="okb">OK</button></div>
@@ -38,8 +39,8 @@
   <button class="go" id="cleOk">Enregistrer</button>
 </div>
 
-<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
-<script src="app.js"></script>
-<script src="app2.js"></script>
+<script src="https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="app.js?v=2"></script>
+<script src="app2.js?v=2"></script>
 </body>
 </html>
