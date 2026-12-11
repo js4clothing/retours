@@ -12,14 +12,30 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ 
 function propre(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function maintenant() { const d = new Date(), p = n => String(n).padStart(2, '0'); return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
-function beep(f, ms) {
+// Sons type scanner de caisse : notes courtes, propres, sans « clic » (enveloppe douce).
+function note(freq, debut, duree, vol, forme) {
+  const t = audio.currentTime + debut, o = audio.createOscillator(), g = audio.createGain();
+  o.type = forme || 'sine'; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + duree + 0.02);
+}
+const SONS = {
+  ok:     () => { note(1760, 0, 0.09, 0.32); note(2637, 0.075, 0.14, 0.26); },          // bip-biip montant net
+  deja:   () => { note(988, 0, 0.11, 0.3, 'triangle'); note(988, 0.16, 0.11, 0.3, 'triangle'); }, // double bip
+  err:    () => { note(392, 0, 0.18, 0.32, 'triangle'); note(262, 0.17, 0.28, 0.32, 'triangle'); }, // descendant grave
+  annule: () => { note(1319, 0, 0.08, 0.22); note(880, 0.07, 0.12, 0.2); },               // petit bip descendant
+  vide:   () => { note(20, 0, 0.02, 0.0002); }
+};
+function beep(f) {
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = f; g.gain.value = 0.25; o.connect(g); g.connect(audio.destination);
-    o.start(); o.stop(audio.currentTime + (ms || 160) / 1000);
+    if (audio.state === 'suspended') audio.resume();
+    const type = f >= 800 ? 'ok' : f >= 500 ? 'annule' : f >= 400 ? 'deja' : f >= 100 ? 'err' : 'vide';
+    SONS[type]();
+    if (type !== 'vide') { try { navigator.vibrate && navigator.vibrate(type === 'ok' ? 60 : [80, 60, 80]); } catch (e) {} }
   } catch (e) {}
-  try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
 }
 
 function show(cls, t, c, i, m, undo) {
