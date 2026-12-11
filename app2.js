@@ -106,7 +106,7 @@ $('cleOk').onclick = async () => {
   const v = $('cleIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (v.length < 10) { $('cleErr').textContent = 'Clé trop courte.'; return; }
   cle = v; $('cleErr').textContent = 'Vérification…';
-  try { await api({ a: 'liste' }); store.set(cle); $('setup').style.display = 'none'; charger(); }
+  try { await api({ a: 'liste' }); store.set(cle); $('setup').style.display = 'none'; charger(); chargerBase(); }
   catch (e) { if (String(e.message) !== 'Clé incorrecte') $('cleErr').textContent = 'Pas de connexion, réessaie.'; }
 };
 
@@ -126,4 +126,7 @@ $('tabs').addEventListener('click', e => {
   appliquerMode();
 });
 appliquerMode();
-if (!cle) ouvrirSetup(''); else charger();
+if (!cle) ouvrirSetup(''); else { charger(); chargerBase(); }
+// Liste des commandes tenue à jour : à l'ouverture, au retour dans l'app et toutes les 3 min.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) chargerBase(); });
+setInterval(() => { if (!document.hidden) { baseT = 0; chargerBase(); } }, 180000);

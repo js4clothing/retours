@@ -11,6 +11,22 @@ let mode = (() => { try { return localStorage.getItem('js4_mode') || 'ret'; } ca
 const vus = new Map((() => { try { return JSON.parse(localStorage.getItem('js4_vus') || '[]'); } catch (e) { return []; } })());
 function garderVus() { try { localStorage.setItem('js4_vus', JSON.stringify([...vus.entries()].slice(-150))); } catch (e) {} }
 const memo = new Map();         // code -> {r, t} : fiche déjà chargée (5 min) = affichage instantané
+// Toutes les commandes gardées sur le téléphone : la fiche client s'affiche sans attendre le serveur.
+const base = new Map();
+(() => { try { const b = JSON.parse(localStorage.getItem('js4_base') || 'null'); if (b) remplirBase(b); } catch (e) {} })();
+function remplirBase(b) {
+  base.clear();
+  (b.l || []).forEach(x => { const o = {}; b.champs.forEach((c, i) => { o[c] = x[i]; }); base.set(o.code, o); });
+}
+let baseT = 0;
+async function chargerBase() {
+  if (!cle || Date.now() - baseT < 60000) return;
+  baseT = Date.now();
+  try {
+    const b = await api({ a: 'tout' });
+    if (b && b.ok && b.l) { remplirBase(b); try { localStorage.setItem('js4_base', JSON.stringify(b)); } catch (e) {} }
+  } catch (e) { baseT = 0; }
+}
 let file = Promise.resolve();   // envois au serveur, l'un après l'autre, en arrière-plan
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -108,7 +124,8 @@ function consulter(code) {
   beep(880, 140); cur = '';
   $('res').style.display = 'none';
   const avant = vus.get(code); vus.delete(code);
-  vus.set(code, { date: maintenant(), nom: avant ? avant.nom : '' }); garderVus(); dessiner();
+  const b = base.get(code);
+  vus.set(code, { date: maintenant(), nom: (avant && avant.nom) || (b ? [b.nom, b.prod].filter(Boolean).join(' — ') : '') }); garderVus(); dessiner();
   fiche(code);
 }
 // Étapes de livraison Ameex, d'après l'historique
@@ -125,8 +142,9 @@ function etapes(s) {
 function rendreFiche(r) {
   const L = (k, v) => v ? '<div class="dl"><span>' + k + '</span><b>' + esc(v) + '</b></div>' : '';
   const tel = String(r.tel || '').replace(/[^0-9+]/g, '');
-  const s = r.suivi || [];
+  const attente = r.suivi === null, s = r.suivi || [];
   let h = '<div class="dh">Fiche du colis</div>';
+  if (!r.actuel && r.liv) { r = Object.assign({}, r, { actuel: r.liv }); }
   if (r.actuel) h += '<div class="st" style="--sc:' + esc(r.actuelCol || '#fff') + '"><b>' + esc(r.actuel) + '</b><span>' + esc(dateFr(r.actuelDate || '')) + '</span></div>';
   if (s.length) h += etapes(s);
   h += L('N° colis', r.code) + L('Client', r.nom) +
@@ -135,7 +153,7 @@ function rendreFiche(r) {
     L('Date de commande', dateFr(r.dateCmd)) + L('Date de confirmation', dateFr(r.dateConfirm)) + L('Statut commande', r.statut);
   if (!r.trouve && !r.ameex) h += '<div class="dload">Colis introuvable chez Ameex et dans Youcan-Orders.</div>';
   h += '<div class="dh">Historique Ameex</div>';
-  h += s.length ? '<div class="tl">' + s.slice().reverse().map(e => '<div class="ev"><i style="background:' + esc(e.col || '#666') + '"></i><div><b>' + esc(e.n) + '</b><span>' + esc(dateFr(e.t)) + (e.v ? ' · ' + esc(e.v) : '') + '</span>' + (e.m ? '<em>' + esc(e.m) + '</em>' : '') + '</div></div>').join('') + '</div>'
+  h += attente ? '<div class="dload">Chargement de l’historique Ameex…</div>' : s.length ? '<div class="tl">' + s.map(e => '<div class="ev"><i style="background:' + esc(e.col || '#666') + '"></i><div><b>' + esc(e.n) + '</b><span>' + esc(dateFr(e.t)) + (e.v ? ' · ' + esc(e.v) : '') + '</span>' + (e.m ? '<em>' + esc(e.m) + '</em>' : '') + '</div></div>').join('') + '</div>'
     : '<div class="dload">Aucun historique Ameex pour ce code.</div>';
   return h;
 }
@@ -144,6 +162,16 @@ async function fiche(code) {
   d.style.display = 'block';
   const m = memo.get(code);
   if (m && Date.now() - m.t < 300000) { d.innerHTML = rendreFiche(m.r); return; }
+  const b = base.get(code);
+  if (b) {   // affichage immédiat depuis le téléphone, puis l'historique Ameex arrive
+    d.innerHTML = rendreFiche(Object.assign({ trouve: true, suivi: null }, b));
+    let s;
+    try { s = await api({ a: 'suivi', code }); } catch (e) { if (n === ficheN) d.innerHTML = rendreFiche(Object.assign({ trouve: true, suivi: [] }, b)) + '<div class="dload">Historique indisponible (connexion).</div>'; return; }
+    const r = Object.assign({ trouve: true }, b, { suivi: s.suivi || [], dateConfirm: s.dateConfirm || '', actuel: s.actuel || b.liv, actuelCol: s.actuelCol, actuelDate: s.actuelDate });
+    if (s.ok !== false) memo.set(code, { r, t: Date.now() });
+    if (n === ficheN) d.innerHTML = rendreFiche(r);
+    return;
+  }
   d.innerHTML = '<div class="dh">Fiche du colis</div><div class="dload">Chargement de la commande et du suivi Ameex…</div>';
   let r;
   try { r = await api({ a: 'detail', code }); } catch (e) { if (n === ficheN) d.innerHTML = '<div class="dh">Fiche du colis</div><div class="dload">Fiche indisponible (connexion).</div>'; return; }
