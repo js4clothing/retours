@@ -85,11 +85,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sca
 $('okb').onclick = () => { const i = $('code'); envoyer(i.value); i.value = ''; i.blur(); };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('okb').click(); });
 $('cleBtn').onclick = () => ouvrirSetup('');
+// Toucher un colis de la liste = voir sa fiche
+$('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (!r || !r.dataset.c) return; fiche(r.dataset.c); $('det').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 // Annulation immédiate à l'écran, envoi au Sheet en arrière-plan (dans l'ordre des scans).
 $('undo').onclick = () => {
   if (!cur) return;
   const c = cur, avant = scannes.get(c);
-  cur = ''; scannes.delete(c); dessiner(); beep(600, 120);
+  cur = ''; scannes.delete(c); dessiner(); cacherFiche(); beep(600, 120);
   show('deja', '↩️ Scan annulé', c, 'Le colis revient dans le Suivi de retour.', 'Mise à jour du Sheet…', false);
   file = file.then(() => api({ a: 'annuler', code: c })).then(() => {
     const m = $('res').querySelector('.m');
