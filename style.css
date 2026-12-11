@@ -99,3 +99,17 @@ h2::before{content:"";width:22px;height:3px;background:var(--red)}
 #det .ev span{display:block;color:var(--muted);font-size:12px}
 #det .ev em{display:block;font-style:normal;color:#ccc;font-size:12px;margin-top:2px}
 .row{cursor:pointer}
+
+/* Deux parties : Retours / Colis */
+.tabs{display:flex;margin:14px 16px 0;border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.tabs button{flex:1;border:0;background:transparent;color:var(--muted);padding:11px 0;font:600 14px Oswald,"Arial Narrow",sans-serif;letter-spacing:1.6px;text-transform:uppercase}
+.tabs button.on{background:var(--red);color:#fff}
+#det .st{display:flex;align-items:center;gap:10px;margin:12px 0 4px;padding:10px 12px;border-radius:2px;background:#1d1d1d;border-left:4px solid var(--sc,#666)}
+#det .st b{font:600 16px Oswald,"Arial Narrow",sans-serif;letter-spacing:.6px;text-transform:uppercase;color:var(--sc,#fff)}
+#det .st span{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
+#det .et{display:flex;gap:4px;margin:10px 0 6px}
+#det .et div{flex:1;text-align:center;font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.4px}
+#det .et div::before{content:"";display:block;height:4px;border-radius:2px;background:#2a2a2a;margin-bottom:5px}
+#det .et div.f{color:#ddd}#det .et div.f::before{background:var(--ok)}
+#det .et div.x{color:#fff}#det .et div.x::before{background:var(--bad)}
+#det .dl a{color:#fff;font-weight:600;text-decoration:none;border-bottom:1px dashed #777}

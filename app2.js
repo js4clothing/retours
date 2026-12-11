@@ -110,4 +110,20 @@ $('cleOk').onclick = async () => {
   catch (e) { if (String(e.message) !== 'Clé incorrecte') $('cleErr').textContent = 'Pas de connexion, réessaie.'; }
 };
 
+// Deux parties : Retours (mise en stock) / Colis (fiche client, consultation seule)
+function appliquerMode() {
+  const col = mode === 'col';
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+  $('titre').textContent = col ? 'Colis JS4' : 'Retours JS4';
+  $('aide').textContent = col ? 'Scanne un colis pour voir toute sa fiche client et son suivi Ameex. Rien n’est modifié.' : 'Un colis scanné passe « en stock » et sort du Suivi de retour.';
+  $('titreListe').textContent = col ? 'Derniers colis consultés' : 'Derniers colis scannés (en stock)';
+  $('res').style.display = 'none'; cacherFiche(); cur = '';
+  dessiner();
+}
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
+  mode = b.dataset.m; try { localStorage.setItem('js4_mode', mode); } catch (er) {}
+  appliquerMode();
+});
+appliquerMode();
 if (!cle) ouvrirSetup(''); else charger();

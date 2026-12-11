@@ -6,6 +6,11 @@ const store = {
 };
 let cle = store.get(), cur = '', audio = null;
 const scannes = new Map();      // code -> {date, nom}  (déjà en stock)
+// Partie « Colis » : consultation seule (rien n'est modifié). Historique gardé sur le téléphone.
+let mode = (() => { try { return localStorage.getItem('js4_mode') || 'ret'; } catch (e) { return 'ret'; } })();
+const vus = new Map((() => { try { return JSON.parse(localStorage.getItem('js4_vus') || '[]'); } catch (e) { return []; } })());
+function garderVus() { try { localStorage.setItem('js4_vus', JSON.stringify([...vus.entries()].slice(-150))); } catch (e) {} }
+const memo = new Map();         // code -> {r, t} : fiche déjà chargée (5 min) = affichage instantané
 let file = Promise.resolve();   // envois au serveur, l'un après l'autre, en arrière-plan
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -61,6 +66,7 @@ async function api(body) {
 function envoyer(brut) {
   const code = propre(brut);
   if (!code) return;
+  if (mode === 'col') { consulter(code); return; }
   const connu = scannes.get(code);
   if (connu) {
     beep(440, 250);
@@ -98,29 +104,60 @@ function envoyer(brut) {
 let ficheN = 0;
 function dateFr(t) { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/); return m ? m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' ' + m[4] : '') : String(t || ''); }
 function cacherFiche() { ficheN++; $('det').style.display = 'none'; }
+function consulter(code) {
+  beep(880, 140); cur = '';
+  $('res').style.display = 'none';
+  const avant = vus.get(code); vus.delete(code);
+  vus.set(code, { date: maintenant(), nom: avant ? avant.nom : '' }); garderVus(); dessiner();
+  fiche(code);
+}
+// Étapes de livraison Ameex, d'après l'historique
+function etapes(s) {
+  const a = s.map(e => String(e.n || '').toLowerCase());
+  const has = re => a.some(x => re.test(x));
+  const fin = a.length ? a[a.length - 1] : '';
+  const livre = /livr[ée]/.test(fin) && !/non/.test(fin);
+  const ko = /refus|annul|retour|injoignable|pas command|incorrect/.test(fin);
+  const E = [['Créé', has(/nouveau|attente/) || a.length > 0], ['Ramassé', has(/ramass/)], ['Expédié', has(/exp[ée]di|voyage|re[çc]u/)],
+    ['En distribution', has(/distribution/)], [livre ? 'Livré' : ko ? 'Non livré' : 'Livré', livre || ko]];
+  return '<div class="et">' + E.map((e, i) => '<div class="' + (e[1] ? (i === 4 && ko ? 'x' : 'f') : '') + '">' + e[0] + '</div>').join('') + '</div>';
+}
+function rendreFiche(r) {
+  const L = (k, v) => v ? '<div class="dl"><span>' + k + '</span><b>' + esc(v) + '</b></div>' : '';
+  const tel = String(r.tel || '').replace(/[^0-9+]/g, '');
+  const s = r.suivi || [];
+  let h = '<div class="dh">Fiche du colis</div>';
+  if (r.actuel) h += '<div class="st" style="--sc:' + esc(r.actuelCol || '#fff') + '"><b>' + esc(r.actuel) + '</b><span>' + esc(dateFr(r.actuelDate || '')) + '</span></div>';
+  if (s.length) h += etapes(s);
+  h += L('N° colis', r.code) + L('Client', r.nom) +
+    (tel ? '<div class="dl"><span>Téléphone</span><b><a href="tel:' + esc(tel) + '">' + esc(r.tel) + '</a></b></div>' : '') +
+    L('Ville', r.ville) + L('Adresse', r.adresse) + L('Article', r.prod) + L('Taille', r.variante) + L('Prix', r.prix) + L('N° commande', r.cmd) +
+    L('Date de commande', dateFr(r.dateCmd)) + L('Date de confirmation', dateFr(r.dateConfirm)) + L('Statut commande', r.statut);
+  if (!r.trouve && !r.ameex) h += '<div class="dload">Colis introuvable chez Ameex et dans Youcan-Orders.</div>';
+  h += '<div class="dh">Historique Ameex</div>';
+  h += s.length ? '<div class="tl">' + s.slice().reverse().map(e => '<div class="ev"><i style="background:' + esc(e.col || '#666') + '"></i><div><b>' + esc(e.n) + '</b><span>' + esc(dateFr(e.t)) + (e.v ? ' · ' + esc(e.v) : '') + '</span>' + (e.m ? '<em>' + esc(e.m) + '</em>' : '') + '</div></div>').join('') + '</div>'
+    : '<div class="dload">Aucun historique Ameex pour ce code.</div>';
+  return h;
+}
 async function fiche(code) {
   const n = ++ficheN, d = $('det');
   d.style.display = 'block';
+  const m = memo.get(code);
+  if (m && Date.now() - m.t < 300000) { d.innerHTML = rendreFiche(m.r); return; }
   d.innerHTML = '<div class="dh">Fiche du colis</div><div class="dload">Chargement de la commande et du suivi Ameex…</div>';
   let r;
   try { r = await api({ a: 'detail', code }); } catch (e) { if (n === ficheN) d.innerHTML = '<div class="dh">Fiche du colis</div><div class="dload">Fiche indisponible (connexion).</div>'; return; }
+  if (r && r.ok !== false) memo.set(code, { r, t: Date.now() });
+  const v = vus.get(code);
+  if (v && !v.nom && (r.nom || r.prod)) { v.nom = [r.nom, r.prod].filter(Boolean).join(' — '); garderVus(); if (mode === 'col') dessiner(); }
   if (n !== ficheN) return;
-  const L = (k, v) => v ? '<div class="dl"><span>' + k + '</span><b>' + esc(v) + '</b></div>' : '';
-  const prod = [r.prod, r.variante].filter(Boolean).join(' · ');
-  let h = '<div class="dh">Fiche du colis</div>' +
-    L('N° colis', r.code) + L('Client', r.nom) + L('N° commande', r.cmd) + L('Produit', prod) + L('Prix', r.prix) + L('Ville', r.ville) +
-    L('Date de commande', r.dateCmd) + L('Confirmée (colis créé chez Ameex)', dateFr(r.dateConfirm)) + L('Statut commande', r.statut) + L('Livraison', r.liv);
-  if (!r.trouve) h += '<div class="dload">Commande introuvable dans Youcan-Orders.</div>';
-  const s = r.suivi || [];
-  h += '<div class="dh">Historique Ameex</div>';
-  h += s.length ? '<div class="tl">' + s.map(e => '<div class="ev"><i style="background:' + esc(e.col || '#666') + '"></i><div><b>' + esc(e.n) + '</b><span>' + esc(dateFr(e.t)) + (e.v ? ' · ' + esc(e.v) : '') + '</span>' + (e.m ? '<em>' + esc(e.m) + '</em>' : '') + '</div></div>').join('') + '</div>'
-    : '<div class="dload">Aucun historique Ameex pour ce code.</div>';
-  d.innerHTML = h;
+  d.innerHTML = rendreFiche(r);
 }
 
 function dessiner() {
-  const l = [...scannes.entries()].reverse().slice(0, 60);
-  $('list').innerHTML = l.length ? l.map(([c, x]) => '<div class="row' + (x.attente ? ' att' : '') + '" data-c="' + esc(c) + '"><div><b>' + esc(c) + '</b><br>' + esc(x.nom || (x.attente ? 'Enregistrement…' : '')) + '</div><span>' + esc(x.date) + '</span></div>').join('') : '<div class="vide">Aucun colis scanné pour le moment.</div>';
+  const src = mode === 'col' ? vus : scannes;
+  const l = [...src.entries()].reverse().slice(0, 60);
+  $('list').innerHTML = l.length ? l.map(([c, x]) => '<div class="row' + (x.attente ? ' att' : '') + '" data-c="' + esc(c) + '"><div><b>' + esc(c) + '</b><br>' + esc(x.nom || (x.attente ? 'Enregistrement…' : '')) + '</div><span>' + esc(x.date) + '</span></div>').join('') : '<div class="vide">' + (mode === 'col' ? 'Aucun colis consulté pour le moment.' : 'Aucun colis scanné pour le moment.') + '</div>';
 }
 
 async function charger() {
