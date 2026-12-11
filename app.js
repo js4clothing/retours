@@ -4,9 +4,13 @@ const store = {
   get: () => { try { return localStorage.getItem('js4_cle') || ''; } catch (e) { return ''; } },
   set: v => { try { localStorage.setItem('js4_cle', v); } catch (e) {} }
 };
-let cle = store.get(), busy = false, last = '', lastT = 0, cur = '', reader = null, audio = null;
+let cle = store.get(), cur = '', audio = null;
+const scannes = new Map();      // code -> {date, nom}  (déjà en stock)
+let file = Promise.resolve();   // envois au serveur, l'un après l'autre, en arrière-plan
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function propre(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function maintenant() { const d = new Date(), p = n => String(n).padStart(2, '0'); return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
 function beep(f, ms) {
   try {
@@ -20,9 +24,10 @@ function beep(f, ms) {
 
 function show(cls, t, c, i, m, undo) {
   const r = $('res'); r.className = cls; r.style.display = 'block';
+  r.style.animation = 'none'; void r.offsetWidth; r.style.animation = '';
   r.querySelector('.t').textContent = t; r.querySelector('.c').textContent = c || '';
   r.querySelector('.i').textContent = i || ''; r.querySelector('.m').textContent = m || '';
-  $('undo').style.display = undo ? 'block' : 'none';
+  $('undo').style.display = undo ? 'inline-block' : 'none';
 }
 
 async function api(body) {
@@ -33,32 +38,54 @@ async function api(body) {
   return j;
 }
 
-async function envoyer(code) {
-  code = String(code || '').trim();
-  if (!code || busy) return;
-  const n = Date.now();
-  if (code === last && n - lastT < 4000) return;
-  last = code; lastT = n; busy = true;
-  show('att', 'Enregistrement…', code, '', '', false);
-  try {
-    const r = await api({ a: 'scan', code });
-    cur = r.code || '';
-    const qui = [r.nom, r.prod].filter(Boolean).join(' — ');
-    if (!r.ok) { beep(220, 300); show('err', '❌ ' + (r.msg || 'Erreur'), r.code, '', '', false); }
-    else if (r.deja) { beep(440, 250); show('deja', '⚠️ Déjà scanné le ' + r.date, r.code, qui, 'Ce colis est déjà compté dans le stock.', false); }
-    else { beep(880, 160); show('ok', '✅ Bien reçu — en stock', r.code, qui, r.suivi ? 'Retiré du Suivi de retour.' : 'Ce colis n’était pas dans le Suivi de retour.', true); charger(); }
-  } catch (e) {
-    if (String(e.message) !== 'Clé incorrecte') { beep(220, 300); show('err', '❌ Pas de connexion', code, 'Vérifie internet puis réessaie.', String(e.message || e), false); last = ''; }
+// Réponse immédiate à l'écran, enregistrement dans le Sheet en arrière-plan.
+function envoyer(brut) {
+  const code = propre(brut);
+  if (!code) return;
+  const connu = scannes.get(code);
+  if (connu) {
+    beep(440, 250);
+    show('deja', '⚠️ Déjà scanné', code, connu.nom || '', connu.date ? 'Le ' + connu.date : '', false);
+    return;
   }
-  busy = false;
+  scannes.set(code, { date: maintenant(), nom: '', attente: true });
+  cur = code; beep(880, 140);
+  show('ok', '✅ Scanné — en stock', code, '', 'Enregistrement dans le Sheet…', false);
+  dessiner();
+  file = file.then(() => api({ a: 'scan', code })).then(r => {
+    const qui = [r.nom, r.prod].filter(Boolean).join(' — ');
+    if (!r.ok) {
+      scannes.delete(code); dessiner(); beep(220, 300);
+      show('err', '❌ ' + (r.msg || 'Code inconnu'), code, 'Ce colis n’a pas été mis en stock.', '', false);
+    } else if (r.deja) {
+      scannes.set(code, { date: r.date, nom: qui }); dessiner();
+      if (cur === code) show('deja', '⚠️ Déjà scanné', code, qui, 'Le ' + r.date, false);
+    } else {
+      scannes.set(code, { date: r.date || maintenant(), nom: qui }); dessiner();
+      if (cur === code) show('ok', '✅ Scanné — en stock', code, qui, r.suivi ? 'Retiré du Suivi de retour.' : 'Ce colis n’était pas dans le Suivi de retour.', true);
+    }
+  }).catch(e => {
+    scannes.delete(code); dessiner();
+    if (String(e.message) === 'Clé incorrecte') return;
+    beep(220, 300);
+    show('err', '❌ Pas de connexion', code, 'Ce colis n’est PAS enregistré. Rescanne-le.', '', false);
+  });
+}
+
+function dessiner() {
+  const l = [...scannes.entries()].reverse().slice(0, 60);
+  $('list').innerHTML = l.length ? l.map(([c, x]) => '<div class="row' + (x.attente ? ' att' : '') + '"><div><b>' + esc(c) + '</b><br>' + esc(x.nom || (x.attente ? 'Enregistrement…' : '')) + '</div><span>' + esc(x.date) + '</span></div>').join('') : '<div class="vide">Aucun colis scanné pour le moment.</div>';
 }
 
 async function charger() {
   if (!cle) return;
   try {
     const r = await api({ a: 'liste' });
-    const l = r.liste || [];
-    $('list').innerHTML = l.length ? l.map(x => '<div class="row"><div><b>' + esc(x.code) + '</b><br>' + esc(x.nom) + '</div><span>' + esc(x.date) + '</span></div>').join('') : '<div class="vide">Aucun colis scanné pour le moment.</div>';
-  } catch (e) { $('list').innerHTML = '<div class="vide">Liste indisponible (connexion).</div>'; }
+    const l = (r.liste || []).slice().reverse();
+    const enCours = [...scannes.entries()].filter(([, x]) => x.attente);
+    scannes.clear();
+    l.forEach(x => scannes.set(propre(x.code), { date: x.date, nom: x.nom }));
+    enCours.forEach(([c, x]) => { if (!scannes.has(c)) scannes.set(c, x); });
+    dessiner();
+  } catch (e) { if (!scannes.size) $('list').innerHTML = '<div class="vide">Liste indisponible (connexion).</div>'; }
 }
-

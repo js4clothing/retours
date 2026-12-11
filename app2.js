@@ -1,5 +1,5 @@
 // Lecture QR rapide : détecteur natif si dispo, sinon jsQR sur le centre de l'image.
-let stream = null, scanning = false, raf = 0, lastTick = 0, det = null, vu = '', vuT = 0;
+let stream = null, scanning = false, raf = 0, lastTick = 0, det = null, vu = '', vuT = 0, lecture = false;
 const cv = document.createElement('canvas');
 const cx = cv.getContext('2d', { willReadFrequently: true });
 try {
@@ -21,7 +21,7 @@ async function lire(v) {
   if (typeof jsQR !== 'function') return '';
   const vw = v.videoWidth, vh = v.videoHeight;
   if (!vw || !vh) return '';
-  const s = Math.min(vw, vh) * 0.85, n = Math.min(640, Math.round(s));
+  const s = Math.min(vw, vh) * 0.8, n = Math.min(480, Math.round(s));
   cv.width = n; cv.height = n;
   cx.drawImage(v, (vw - s) / 2, (vh - s) / 2, s, s, 0, 0, n, n);
   const d = cx.getImageData(0, 0, n, n);
@@ -32,17 +32,18 @@ async function lire(v) {
 async function boucle() {
   if (!scanning) return;
   const v = $('v'), now = performance.now();
-  if (v.readyState >= 2 && now - lastTick > 90 && !busy) {
+  if (v.readyState >= 2 && now - lastTick > 40 && !lecture) {
     lastTick = now;
     let txt = '';
+    lecture = true;
     try { txt = await lire(v); } catch (e) {}
+    lecture = false;
     // Même QR toujours devant la caméra : on ne le renvoie pas en boucle.
-    const dejaVu = txt && txt === vu && now - vuT < 3000;
+    const dejaVu = txt && txt === vu && now - vuT < 2500;
     if (txt) { vu = txt; vuT = now; }
     if (txt && scanning && !dejaVu) {
-      last = '';
       $('vise').classList.add('lu'); setTimeout(() => $('vise').classList.remove('lu'), 400);
-      envoyer(extraire(txt)).then(() => { vuT = performance.now(); });
+      envoyer(extraire(txt));
     }
   }
   if (scanning) raf = requestAnimationFrame(boucle);
@@ -80,13 +81,13 @@ function ouvrirSetup(msg) { $('setup').style.display = 'block'; $('cleErr').text
 
 $('toggle').onclick = () => { if (scanning) arreter(); else demarrer(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && scanning) arreter(); });
-$('okb').onclick = () => { const i = $('code'); last = ''; envoyer(i.value); i.value = ''; i.blur(); };
+$('okb').onclick = () => { const i = $('code'); envoyer(i.value); i.value = ''; i.blur(); };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('okb').click(); });
 $('cleBtn').onclick = () => ouvrirSetup('');
 $('undo').onclick = async () => {
   if (!cur) return;
   const c = cur;
-  try { await api({ a: 'annuler', code: c }); show('deja', '↩️ Scan annulé', c, 'Le colis revient dans le Suivi de retour.', '', false); last = ''; charger(); }
+  try { await file; await api({ a: 'annuler', code: c }); scannes.delete(c); dessiner(); show('deja', '↩️ Scan annulé', c, 'Le colis revient dans le Suivi de retour.', '', false); }
   catch (e) { show('err', '❌ Annulation impossible', c, String(e.message || e), '', true); }
 };
 $('cleOk').onclick = async () => {
