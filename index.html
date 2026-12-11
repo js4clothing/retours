@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>Retours JS4</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Retours JS4">
+<meta name="theme-color" content="#0e1116">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="top"><h1>Retours JS4</h1><button id="cleBtn">Clé</button></div>
+
+<div id="cam">
+  <video id="v" playsinline muted></video>
+  <div class="vise" id="vise"></div><div class="ligne" id="ligne"></div>
+  <div class="msg" id="camMsg"><div>Vise le code-barres de l’étiquette Ameex.<br>Il est lu tout seul.</div><button class="go" id="start">📷 Ouvrir la caméra</button></div>
+</div>
+<div class="aide">Un colis scanné passe « en stock » et sort du Suivi de retour.</div>
+
+<div class="man"><input id="code" placeholder="ou tape le code colis" autocomplete="off" autocapitalize="characters" enterkeyhint="send"><button id="okb">OK</button></div>
+
+<div id="res"><div class="t"></div><div class="c"></div><div class="i"></div><div class="m"></div><button id="undo">Annuler ce scan</button></div>
+
+<h2>Derniers colis scannés (en stock)</h2>
+<div id="list"><div class="vide">Chargement…</div></div>
+
+<div id="setup">
+  <h1>Clé du scanner</h1>
+  <p>Colle la clé secrète une seule fois. Elle reste sur ce téléphone.</p>
+  <input id="cleIn" placeholder="CLÉ SECRÈTE" autocomplete="off" autocapitalize="characters">
+  <div class="err" id="cleErr"></div>
+  <button class="go" id="cleOk">Enregistrer</button>
+</div>
+
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="app.js"></script>
+<script src="app2.js"></script>
+</body>
+</html>
