@@ -86,13 +86,13 @@ function envoyer(brut) {
   const connu = scannes.get(code);
   if (connu) {
     beep(440, 250);
-    show('deja', '⚠️ Déjà scanné', code, connu.nom || '', connu.date ? 'Le ' + connu.date : '', false);
+    show('deja', '⚠️ Déjà reçu au stock', code, connu.nom || '', connu.date ? 'Le ' + connu.date : '', false);
     fiche(code);
     return;
   }
   scannes.set(code, { date: maintenant(), nom: '', attente: true });
   cur = code; beep(880, 140);
-  show('ok', '✅ Scanné — en stock', code, '', 'Enregistrement dans le Sheet…', true);
+  show('ok', '✅ Retourné au stock — Reçu', code, '', 'Enregistrement dans le Sheet…', true);
   dessiner(); cacherFiche();
   file = file.then(() => api({ a: 'scan', code })).then(r => {
     const qui = [r.nom, r.prod].filter(Boolean).join(' — ');
@@ -103,10 +103,10 @@ function envoyer(brut) {
       if (cur === code) fiche(code);
     } else if (r.deja) {
       scannes.set(code, { date: r.date, nom: qui }); dessiner();
-      if (cur === code) { show('deja', '⚠️ Déjà scanné', code, qui, 'Le ' + r.date, false); fiche(code); }
+      if (cur === code) { show('deja', '⚠️ Déjà reçu au stock', code, qui, 'Le ' + r.date, false); fiche(code); }
     } else {
       scannes.set(code, { date: r.date || maintenant(), nom: qui }); dessiner();
-      if (cur === code) { show('ok', '✅ Scanné — en stock', code, qui, r.suivi ? 'Retiré du Suivi de retour.' : 'Ce colis n’était pas dans le Suivi de retour.', true); fiche(code); }
+      if (cur === code) { show('ok', '✅ Retourné au stock — Reçu', code, qui, r.suivi ? 'Marqué « Reçu » dans le Suivi de retour.' : 'Reçu au stock (ce colis n’était pas dans le Suivi de retour).', true); fiche(code); }
     }
   }).catch(e => {
     scannes.delete(code); dessiner();
@@ -185,7 +185,7 @@ async function fiche(code) {
 function dessiner() {
   const src = mode === 'col' ? vus : scannes;
   const l = [...src.entries()].reverse().slice(0, 60);
-  $('list').innerHTML = l.length ? l.map(([c, x]) => '<div class="row' + (x.attente ? ' att' : '') + '" data-c="' + esc(c) + '"><div><b>' + esc(c) + '</b><br>' + esc(x.nom || (x.attente ? 'Enregistrement…' : '')) + '</div><span>' + esc(x.date) + '</span></div>').join('') : '<div class="vide">' + (mode === 'col' ? 'Aucun colis consulté pour le moment.' : 'Aucun colis scanné pour le moment.') + '</div>';
+  $('list').innerHTML = l.length ? l.map(([c, x]) => '<div class="row' + (x.attente ? ' att' : '') + '" data-c="' + esc(c) + '"><div><b>' + esc(c) + '</b><br>' + esc(x.nom || (x.attente ? 'Enregistrement…' : '')) + '</div><span>' + (mode === 'ret' && !x.attente ? '<strong class="recu">Reçu</strong><br>' : '') + esc(x.date) + '</span></div>').join('') : '<div class="vide">' + (mode === 'col' ? 'Aucun colis consulté pour le moment.' : 'Aucun colis scanné pour le moment.') + '</div>';
 }
 
 async function charger() {

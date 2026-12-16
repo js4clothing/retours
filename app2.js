@@ -92,7 +92,7 @@ $('undo').onclick = () => {
   if (!cur) return;
   const c = cur, avant = scannes.get(c);
   cur = ''; scannes.delete(c); dessiner(); cacherFiche(); beep(600, 120);
-  show('deja', '↩️ Scan annulé', c, 'Le colis revient dans le Suivi de retour.', 'Mise à jour du Sheet…', false);
+  show('deja', '↩️ Scan annulé', c, 'Le colis repasse « À retourner » dans le Suivi de retour.', 'Mise à jour du Sheet…', false);
   file = file.then(() => api({ a: 'annuler', code: c })).then(() => {
     const m = $('res').querySelector('.m');
     if ($('res').querySelector('.c').textContent === c && m.textContent === 'Mise à jour du Sheet…') m.textContent = 'Sheet mis à jour.';
@@ -115,8 +115,8 @@ function appliquerMode() {
   const col = mode === 'col';
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
   $('titre').textContent = col ? 'Colis JS4' : 'Retours JS4';
-  $('aide').textContent = col ? 'Scanne un colis pour voir toute sa fiche client et son suivi Ameex. Rien n’est modifié.' : 'Un colis scanné passe « en stock » et sort du Suivi de retour.';
-  $('titreListe').textContent = col ? 'Derniers colis consultés' : 'Derniers colis scannés (en stock)';
+  $('aide').textContent = col ? 'Scanne un colis pour voir toute sa fiche client et son suivi Ameex. Rien n’est modifié.' : 'Scanne un colis retourné : il passe « Retourné au stock » et « Reçu » dans le Sheet.';
+  $('titreListe').textContent = col ? 'Derniers colis consultés' : 'Colis reçus au stock';
   $('res').style.display = 'none'; cacherFiche(); cur = '';
   dessiner();
 }

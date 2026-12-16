@@ -113,3 +113,5 @@ h2::before{content:"";width:22px;height:3px;background:var(--red)}
 #det .et div.f{color:#ddd}#det .et div.f::before{background:var(--ok)}
 #det .et div.x{color:#fff}#det .et div.x::before{background:var(--bad)}
 #det .dl a{color:#fff;font-weight:600;text-decoration:none;border-bottom:1px dashed #777}
+
+.recu{color:#00d074;font-weight:700}
