@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JS4C Control">
+<meta name="theme-color" content="#f4f6f8">
+<meta name="robots" content="noindex, nofollow">
+<title>JS4C Control</title>
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>body{margin:0;background:#f4f6f8;font-family:-apple-system,system-ui,sans-serif}#ld{position:fixed;inset:0;display:grid;place-items:center;align-content:center;gap:14px;text-align:center;padding:24px;color:#66768a;font-size:15px}#ld button{font:inherit;padding:10px 22px;border:0;border-radius:10px;background:#2f4d7a;color:#fff}</style>
+</head>
+<body>
+<div id="ld"><span id="lt">Kaytcharja…</span></div>
+<script>
+/* Chargeur : la page de l'app reste dans le telephone (localStorage js4c_html) et ce chargeur aussi (sw.js).
+   L'app s'ouvre donc sans chercher aucune adresse ; la derniere version est prise chez Google pour la prochaine ouverture. */
+(function(){
+var K='js4c_html',U='https://script.google.com/macros/s/AKfycbxMVt9-N3sWEgHN3xPVTi-NMYroy6LHm8jlNSyzaihoqMtQMqRhdrTopseQt_MW_VAv/exec?raw=1',h=null;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){})}catch(e){}
+try{h=localStorage.getItem(K)}catch(e){}
+var T='<link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="JS4C Control">';
+function fix(x){return x.replace(/<link rel="(apple-touch-)?icon"[^>]*>/g,'').replace('<head>',function(){return '<head>'+T}).replace('/blogspot\\./.test(location.hostname)','/blogspot\\.|github\\.io/.test(location.hostname)')}
+function go(x){document.open();document.write(fix(x));document.close()}
+function get(){return fetch(U,{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){if(t.indexOf('<html')<0||t.indexOf('const VER=')<0)throw new Error('page');try{localStorage.setItem(K,t)}catch(e){}return t})}
+function first(){get().then(go).catch(function(){var l=document.getElementById('lt'),b=document.createElement('button');if(!l)return;l.textContent='Ma kaynach connexion. 3awd jerreb.';if(document.querySelector('#ld button'))return;b.textContent='3awd jerreb';b.onclick=function(){l.textContent='Kaytcharja…';first()};document.getElementById('ld').appendChild(b)})}
+/* attendre la fin de cette page : sinon document.open() est ignore et « Kaytcharja » reste par-dessus l'app */
+function start(){setTimeout(function(){if(h){go(h);get().catch(function(){})}else first()},0)}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();
+</script>
+</body>
+</html>
