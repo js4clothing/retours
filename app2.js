@@ -1,4 +1,4 @@
-// Lecture QR rapide : détecteur natif si dispo, sinon lecteur.js (ZXing, à part : l'écran ne bloque jamais), sinon jsQR ici.
+// Lecture QR rapide : lecteur.js (ZXing, à part : l'écran ne bloque jamais), sinon détecteur natif, sinon jsQR ici.
 let stream = null, scanning = false, raf = 0, lastTick = 0, det = null, vu = '', vuT = 0, lecture = false;
 const cv = document.createElement('canvas');
 const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -18,18 +18,18 @@ let ouvrier = null, attend = null;
 function finLecture(t) { const f = attend; attend = null; if (f) f(t); }
 function secours() {   // l'ouvrier ne marche pas sur ce téléphone : jsQR dans la page
   ouvrier = null; finLecture('');
-  if (typeof jsQR === 'function') return;
+  if (det || typeof jsQR === 'function') return;
   const s = document.createElement('script'); s.src = 'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'; document.head.appendChild(s);
 }
 try {
-  ouvrier = new Worker('lecteur.js?v=16');
+  ouvrier = new Worker('lecteur.js?v=17');
   ouvrier.onmessage = e => { if (e.data.mort) secours(); else finLecture(e.data.t); };
   ouvrier.onerror = secours;
 } catch (e) { secours(); }
 
 async function lire(v) {
-  if (det) {
-    try { const r = await det.detect(v); if (r && r.length) return r[0].rawValue; return ''; } catch (e) { det = null; }
+  if (det && !ouvrier) {   // le détecteur de Chrome sur Mac est lent (0,3 s et plus) : seulement en secours
+    try { const r = await det.detect(v); if (r && r.length) return r[0].rawValue; return ''; } catch (e) { det = null; secours(); }
   }
   if (!ouvrier && typeof jsQR !== 'function') return '';
   const vw = v.videoWidth, vh = v.videoHeight;
