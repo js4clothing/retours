@@ -27,6 +27,26 @@ async function chargerBase() {
     if (b && b.ok && b.l) { remplirBase(b); try { localStorage.setItem('js4_base', JSON.stringify(b)); } catch (e) {} }
   } catch (e) { baseT = 0; }
 }
+// Compteur du jour (gardé sur le téléphone) : code -> état ('att', 'ok', 'deja', 'ko') et heure du scan
+let jour = (() => { try { return JSON.parse(localStorage.getItem('js4_jour') || 'null') || { d: '', c: {} }; } catch (e) { return { d: '', c: {} }; } })();
+function duJour() { const d = maintenant().slice(0, 10); if (jour.d !== d) jour = { d, c: {} }; return jour; }
+function marquer(code, etat) {
+  const c = duJour().c, a = c[code];
+  if (etat === null) delete c[code];
+  else if (!(etat === 'deja' && a && a.e === 'ok')) c[code] = { e: etat, t: Date.now() };
+  try { localStorage.setItem('js4_jour', JSON.stringify(jour)); } catch (e) {}
+  compter();
+}
+function compter() {
+  const j = duJour(), recus = new Set(), tous = new Set(Object.keys(j.c));
+  tous.forEach(k => { if (j.c[k].e === 'ok') recus.add(k); });
+  scannes.forEach((x, k) => { if (!x.attente && String(x.date || '').slice(0, 10) === j.d) { recus.add(k); tous.add(k); } });
+  const n = { att: 0, deja: 0, ko: 0 };
+  tous.forEach(k => { if (!recus.has(k)) n[j.c[k].e]++; });
+  $('jScan').textContent = tous.size; $('jRecu').textContent = recus.size;
+  const m = [n.att ? n.att + ' en cours' : '', n.deja ? n.deja + ' déjà en stock avant' : '', n.ko ? n.ko + ' non enregistré' + (n.ko > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
+  $('jNote').textContent = m; $('jNote').style.display = m ? '' : 'none';
+}
 let file = Promise.resolve();   // envois au serveur, l'un après l'autre, en arrière-plan
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -85,12 +105,13 @@ function envoyer(brut) {
   if (mode === 'col') { consulter(code); return; }
   const connu = scannes.get(code);
   if (connu) {
+    if (!connu.attente) marquer(code, 'deja');
     beep(440, 250);
     show('deja', '⚠️ Déjà reçu au stock', code, connu.nom || '', connu.date ? 'Le ' + connu.date : '', false);
     fiche(code);
     return;
   }
-  scannes.set(code, { date: maintenant(), nom: '', attente: true });
+  scannes.set(code, { date: maintenant(), nom: '', attente: true, t: Date.now() }); marquer(code, 'att');
   cur = code; beep(880, 140);
   show('ok', '✅ Retourné au stock — Reçu', code, '', 'Enregistrement dans le Sheet…', true);
   dessiner(); cacherFiche();
@@ -98,18 +119,18 @@ function envoyer(brut) {
     const qui = [r.nom, r.prod].filter(Boolean).join(' — ');
     if (!scannes.has(code)) return;   // annulé entre-temps
     if (!r.ok) {
-      scannes.delete(code); dessiner(); beep(220, 300);
+      scannes.delete(code); marquer(code, 'ko'); dessiner(); beep(220, 300);
       show('err', '❌ ' + (r.msg || 'Code inconnu'), code, 'Ce colis n’a pas été mis en stock.', '', false);
-      if (cur === code) fiche(code);
+      if (cur === code && !ouvert) fiche(code);
     } else if (r.deja) {
-      scannes.set(code, { date: r.date, nom: qui }); dessiner();
-      if (cur === code) { show('deja', '⚠️ Déjà reçu au stock', code, qui, 'Le ' + r.date, false); fiche(code); }
+      scannes.set(code, { date: r.date, nom: qui, t: Date.now() }); marquer(code, 'deja'); dessiner();
+      if (cur === code) { show('deja', '⚠️ Déjà reçu au stock', code, qui, 'Le ' + r.date, false); if (!ouvert) fiche(code); }
     } else {
-      scannes.set(code, { date: r.date || maintenant(), nom: qui }); dessiner();
-      if (cur === code) { show('ok', '✅ Retourné au stock — Reçu', code, qui, r.suivi ? 'Marqué « Reçu » dans le Suivi de retour.' : 'Reçu au stock (ce colis n’était pas dans le Suivi de retour).', true); fiche(code); }
+      scannes.set(code, { date: r.date || maintenant(), nom: qui, t: Date.now() }); marquer(code, 'ok'); dessiner();
+      if (cur === code) { show('ok', '✅ Retourné au stock — Reçu', code, qui, r.suivi ? 'Marqué « Reçu » dans le Suivi de retour.' : 'Reçu au stock (ce colis n’était pas dans le Suivi de retour).', true); if (!ouvert) fiche(code); }
     }
   }).catch(e => {
-    scannes.delete(code); dessiner();
+    scannes.delete(code); marquer(code, 'ko'); dessiner();
     if (String(e.message) === 'Clé incorrecte') return;
     beep(220, 300);
     show('err', '❌ Pas de connexion', code, 'Ce colis n’est PAS enregistré. Rescanne-le.', '', false);
@@ -117,9 +138,22 @@ function envoyer(brut) {
 }
 
 // Fiche complète du colis : commande (Sheet) + historique Ameex depuis le 1er jour. Chargée en arrière-plan.
-let ficheN = 0;
+let ficheN = 0, ouvert = '';   // ouvert = code de la ligne de la liste dont la fiche est dépliée
+const boite = $('det'), TETE = '<div class="dh fermer" role="button" aria-label="Fermer la fiche">Fiche du colis<span>Fermer ▴</span></div>';
+function ligneDe(code) { return [...$('list').children].find(e => e.dataset.c === code); }
+function replier() { $('list').querySelectorAll('.ouv').forEach(e => { e.classList.remove('ouv'); e.setAttribute('aria-expanded', 'false'); }); ouvert = ''; $('res').after(boite); }
 function dateFr(t) { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/); return m ? m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' ' + m[4] : '') : String(t || ''); }
-function cacherFiche() { ficheN++; $('det').style.display = 'none'; }
+function cacherFiche() { ficheN++; boite.style.display = 'none'; replier(); }
+// Toucher une ligne : la fiche s'ouvre juste dessous. Toucher encore : elle se referme, la liste redevient comme avant.
+function basculer(code) {
+  const l = ligneDe(code); if (!l) return;
+  if (ouvert === code) { cacherFiche(); return; }
+  const haut = l.getBoundingClientRect().top;
+  cacherFiche(); ouvert = code;
+  l.classList.add('ouv'); l.setAttribute('aria-expanded', 'true'); l.after(boite);
+  fiche(code, true);
+  window.scrollBy(0, l.getBoundingClientRect().top - haut);   // la ligne touchée ne bouge pas sous le doigt
+}
 function consulter(code) {
   beep(880, 140); cur = '';
   $('res').style.display = 'none';
@@ -143,7 +177,7 @@ function rendreFiche(r) {
   const L = (k, v) => v ? '<div class="dl"><span>' + k + '</span><b>' + esc(v) + '</b></div>' : '';
   const tel = String(r.tel || '').replace(/[^0-9+]/g, '');
   const attente = r.suivi === null, s = r.suivi || [];
-  let h = '<div class="dh">Fiche du colis</div>';
+  let h = TETE;
   if (!r.actuel && r.liv) { r = Object.assign({}, r, { actuel: r.liv }); }
   if (r.actuel) h += '<div class="st" style="--sc:' + esc(r.actuelCol || '#fff') + '"><b>' + esc(r.actuel) + '</b><span>' + esc(dateFr(r.actuelDate || '')) + '</span></div>';
   if (s.length) h += etapes(s);
@@ -157,8 +191,9 @@ function rendreFiche(r) {
     : '<div class="dload">Aucun historique Ameex pour ce code.</div>';
   return h;
 }
-async function fiche(code) {
-  const n = ++ficheN, d = $('det');
+async function fiche(code, ligne) {
+  if (!ligne) replier();
+  const n = ++ficheN, d = boite;
   d.style.display = 'block';
   const m = memo.get(code);
   if (m && Date.now() - m.t < 300000) { d.innerHTML = rendreFiche(m.r); return; }
@@ -172,9 +207,9 @@ async function fiche(code) {
     if (n === ficheN) d.innerHTML = rendreFiche(r);
     return;
   }
-  d.innerHTML = '<div class="dh">Fiche du colis</div><div class="dload">Chargement de la commande et du suivi Ameex…</div>';
+  d.innerHTML = TETE + '<div class="dload">Chargement de la commande et du suivi Ameex…</div>';
   let r;
-  try { r = await api({ a: 'detail', code }); } catch (e) { if (n === ficheN) d.innerHTML = '<div class="dh">Fiche du colis</div><div class="dload">Fiche indisponible (connexion).</div>'; return; }
+  try { r = await api({ a: 'detail', code }); } catch (e) { if (n === ficheN) d.innerHTML = TETE + '<div class="dload">Fiche indisponible (connexion).</div>'; return; }
   if (r && r.ok !== false) memo.set(code, { r, t: Date.now() });
   const v = vus.get(code);
   if (v && !v.nom && (r.nom || r.prod)) { v.nom = [r.nom, r.prod].filter(Boolean).join(' — '); garderVus(); if (mode === 'col') dessiner(); }
@@ -185,18 +220,25 @@ async function fiche(code) {
 function dessiner() {
   const src = mode === 'col' ? vus : scannes;
   const l = [...src.entries()].reverse().slice(0, 60);
-  $('list').innerHTML = l.length ? l.map(([c, x]) => '<div class="row' + (x.attente ? ' att' : '') + '" data-c="' + esc(c) + '"><div><b>' + esc(c) + '</b><br>' + esc(x.nom || (x.attente ? 'Enregistrement…' : '')) + '</div><span>' + (mode === 'ret' && !x.attente ? '<strong class="recu">Reçu</strong><br>' : '') + esc(x.date) + '</span></div>').join('') : '<div class="vide">' + (mode === 'col' ? 'Aucun colis consulté pour le moment.' : 'Aucun colis scanné pour le moment.') + '</div>';
+  if (ouvert) $('res').after(boite);   // la fiche dépliée est remise sous sa ligne après le dessin
+  $('list').innerHTML = l.length ? l.map(([c, x]) => '<div class="row' + (x.attente ? ' att' : '') + '" role="button" aria-expanded="false" data-c="' + esc(c) + '"><div><b>' + esc(c) + '</b><br>' + esc(x.nom || (x.attente ? 'Enregistrement…' : '')) + '</div><span>' + (mode === 'ret' && !x.attente ? '<strong class="recu">Reçu</strong><br>' : '') + esc(x.date) + '</span></div>').join('') : '<div class="vide">' + (mode === 'col' ? 'Aucun colis consulté pour le moment.' : 'Aucun colis scanné pour le moment.') + '</div>';
+  if (ouvert) { const o = ligneDe(ouvert); if (o) { o.classList.add('ouv'); o.setAttribute('aria-expanded', 'true'); o.after(boite); } else cacherFiche(); }
+  compter();
 }
 
 async function charger() {
   if (!cle) return;
+  const debut = Date.now();
   try {
     const r = await api({ a: 'liste' });
     const l = (r.liste || []).slice().reverse();
-    const enCours = [...scannes.entries()].filter(([, x]) => x.attente);
+    const enCours = [...scannes.entries()].filter(([, x]) => x.attente || x.t >= debut);   // scannés pendant le chargement
     scannes.clear();
     l.forEach(x => scannes.set(propre(x.code), { date: x.date, nom: x.nom }));
     enCours.forEach(([c, x]) => { if (!scannes.has(c)) scannes.set(c, x); });
+    // Liste complète pour aujourd'hui : un colis annulé depuis un autre téléphone ne compte plus.
+    const j = duJour();
+    if (r.liste && (l.length < 60 || String(l[0].date).slice(0, 10) !== j.d)) Object.keys(j.c).forEach(k => { if (j.c[k].e === 'ok' && j.c[k].t < debut && !scannes.has(k)) delete j.c[k]; });
     dessiner();
   } catch (e) { if (!scannes.size) $('list').innerHTML = '<div class="vide">Liste indisponible (connexion).</div>'; }
 }

@@ -10,14 +10,16 @@
 <meta name="apple-mobile-web-app-title" content="Retours JS4">
 <meta name="theme-color" content="#0b0b0b">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div class="top"><h1 id="titre">Retours JS4</h1><button id="cleBtn">Clé</button></div>
 <div class="tabs" id="tabs"><button data-m="ret" class="on">📥 Retourné au stock</button><button data-m="col">📦 Colis</button></div>
+
+<div id="jour" aria-live="polite"><div class="jt">Aujourd’hui</div><div class="jc"><b id="jScan">0</b><span>Scannés</span></div><div class="jc ok"><b id="jRecu">0</b><span>Reçus au stock</span></div><div class="jn" id="jNote" style="display:none"></div></div>
 
 <div id="cam">
   <video id="v" playsinline muted></video>
@@ -43,8 +45,7 @@
   <button class="go" id="cleOk">Enregistrer</button>
 </div>
 
-<script src="https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="app.js?v=15"></script>
-<script src="app2.js?v=15"></script>
+<script src="app.js?v=16"></script>
+<script src="app2.js?v=16"></script>
 </body>
 </html>

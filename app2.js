@@ -1,4 +1,4 @@
-// Lecture QR rapide : détecteur natif si dispo, sinon jsQR sur le centre de l'image.
+// Lecture QR rapide : détecteur natif si dispo, sinon lecteur.js (ZXing, à part : l'écran ne bloque jamais), sinon jsQR ici.
 let stream = null, scanning = false, raf = 0, lastTick = 0, det = null, vu = '', vuT = 0, lecture = false;
 const cv = document.createElement('canvas');
 const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -14,17 +14,31 @@ function extraire(t) {
   return bons[0] || t;
 }
 
+let ouvrier = null, attend = null;
+function finLecture(t) { const f = attend; attend = null; if (f) f(t); }
+function secours() {   // l'ouvrier ne marche pas sur ce téléphone : jsQR dans la page
+  ouvrier = null; finLecture('');
+  if (typeof jsQR === 'function') return;
+  const s = document.createElement('script'); s.src = 'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'; document.head.appendChild(s);
+}
+try {
+  ouvrier = new Worker('lecteur.js?v=16');
+  ouvrier.onmessage = e => { if (e.data.mort) secours(); else finLecture(e.data.t); };
+  ouvrier.onerror = secours;
+} catch (e) { secours(); }
+
 async function lire(v) {
   if (det) {
     try { const r = await det.detect(v); if (r && r.length) return r[0].rawValue; return ''; } catch (e) { det = null; }
   }
-  if (typeof jsQR !== 'function') return '';
+  if (!ouvrier && typeof jsQR !== 'function') return '';
   const vw = v.videoWidth, vh = v.videoHeight;
   if (!vw || !vh) return '';
-  const s = Math.min(vw, vh) * 0.8, n = Math.min(480, Math.round(s));
-  cv.width = n; cv.height = n;
+  const s = Math.min(vw, vh) * (ouvrier ? 0.95 : 0.8), n = Math.min(ouvrier ? 720 : 480, Math.round(s));
+  if (cv.width !== n) { cv.width = n; cv.height = n; }
   cx.drawImage(v, (vw - s) / 2, (vh - s) / 2, s, s, 0, 0, n, n);
   const d = cx.getImageData(0, 0, n, n);
+  if (ouvrier) return new Promise(ok => { attend = ok; ouvrier.postMessage({ b: d.data.buffer, n }, [d.data.buffer]); });
   const r = jsQR(d.data, n, n, { inversionAttempts: 'dontInvert' });
   return r && r.data ? r.data : '';
 }
@@ -32,7 +46,7 @@ async function lire(v) {
 async function boucle() {
   if (!scanning) return;
   const v = $('v'), now = performance.now();
-  if (v.readyState >= 2 && now - lastTick > 40 && !lecture) {
+  if (v.readyState >= 2 && now - lastTick > 30 && !lecture) {
     lastTick = now;
     let txt = '';
     lecture = true;
@@ -61,6 +75,7 @@ async function demarrer() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
     const v = $('v'); v.srcObject = stream; await v.play();
+    try { const p = stream.getVideoTracks()[0], c = p.getCapabilities ? p.getCapabilities() : {}; if ((c.focusMode || []).indexOf('continuous') >= 0) p.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); } catch (e) {}
     scanning = true; m.style.display = 'none'; $('cam').classList.add('on'); majBouton();
     raf = requestAnimationFrame(boucle);
   } catch (e) {
@@ -85,19 +100,21 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sca
 $('okb').onclick = () => { const i = $('code'); envoyer(i.value); i.value = ''; i.blur(); };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('okb').click(); });
 $('cleBtn').onclick = () => ouvrirSetup('');
-// Toucher un colis de la liste = voir sa fiche
-$('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (!r || !r.dataset.c) return; fiche(r.dataset.c); $('det').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+// Toucher un colis de la liste = ouvrir sa fiche dessous ; toucher encore = la refermer
+$('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r && r.dataset.c) basculer(r.dataset.c); });
+boite.addEventListener('click', e => { if (e.target.closest('.fermer')) cacherFiche(); });
 // Annulation immédiate à l'écran, envoi au Sheet en arrière-plan (dans l'ordre des scans).
 $('undo').onclick = () => {
   if (!cur) return;
   const c = cur, avant = scannes.get(c);
-  cur = ''; scannes.delete(c); dessiner(); cacherFiche(); beep(600, 120);
+  const etat = duJour().c[c];
+  cur = ''; scannes.delete(c); marquer(c, null); cacherFiche(); dessiner(); beep(600, 120);
   show('deja', '↩️ Scan annulé', c, 'Le colis repasse « À retourner » dans le Suivi de retour.', 'Mise à jour du Sheet…', false);
   file = file.then(() => api({ a: 'annuler', code: c })).then(() => {
     const m = $('res').querySelector('.m');
     if ($('res').querySelector('.c').textContent === c && m.textContent === 'Mise à jour du Sheet…') m.textContent = 'Sheet mis à jour.';
   }).catch(e => {
-    if (avant) { scannes.set(c, avant); dessiner(); }
+    if (avant) { scannes.set(c, avant); if (etat) marquer(c, etat.e); dessiner(); }
     beep(220, 300);
     show('err', '❌ Annulation non enregistrée', c, 'Le colis reste en stock. Réessaie.', String(e.message || e), false);
   });
@@ -116,6 +133,7 @@ function appliquerMode() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
   $('titre').textContent = col ? 'Colis JS4' : 'Retours JS4';
   $('aide').textContent = col ? 'Scanne un colis pour voir toute sa fiche client et son suivi Ameex. Rien n’est modifié.' : 'Scanne un colis retourné : il passe « Retourné au stock » et « Reçu » dans le Sheet.';
+  $('jour').style.display = col ? 'none' : '';
   $('titreListe').textContent = col ? 'Derniers colis consultés' : 'Colis reçus au stock';
   $('res').style.display = 'none'; cacherFiche(); cur = '';
   dessiner();
@@ -129,4 +147,4 @@ appliquerMode();
 if (!cle) ouvrirSetup(''); else { charger(); chargerBase(); }
 // Liste des commandes tenue à jour : à l'ouverture, au retour dans l'app et toutes les 3 min.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) chargerBase(); });
-setInterval(() => { if (!document.hidden) { baseT = 0; chargerBase(); } }, 180000);
+setInterval(() => { if (!document.hidden) { compter(); baseT = 0; chargerBase(); } }, 180000);

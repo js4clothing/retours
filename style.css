@@ -115,3 +115,19 @@ h2::before{content:"";width:22px;height:3px;background:var(--red)}
 #det .dl a{color:#fff;font-weight:600;text-decoration:none;border-bottom:1px dashed #777}
 
 .recu{color:#00d074;font-weight:700}
+
+/* Compteur du jour */
+#jour{display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:0 14px;margin:14px 16px 0;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:4px}
+#jour .jt{font:600 12px Oswald,"Arial Narrow",sans-serif;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted)}
+#jour .jc{text-align:center}
+#jour .jc b{display:block;font:700 28px/1.1 Oswald,"Arial Narrow",sans-serif;color:#fff;font-variant-numeric:tabular-nums}
+#jour .jc.ok b{color:var(--ok)}
+#jour .jc span{font-size:12px;color:var(--muted);white-space:nowrap}
+#jour .jn{grid-column:1/-1;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;color:var(--warn);text-align:center}
+
+/* Fiche dépliée sous sa ligne */
+.row span{text-align:right}
+.row.ouv{margin-bottom:0;border-color:var(--red);border-bottom-color:var(--line);border-radius:2px 2px 0 0}
+#list #det{margin:0 0 10px;border-color:var(--red);border-top:0;border-radius:0 0 4px 4px}
+#det .fermer{cursor:pointer;margin:0;padding:13px 0 8px}
+#det .fermer span{margin-left:auto;color:var(--muted);letter-spacing:1px}
