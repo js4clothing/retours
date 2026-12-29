@@ -66,20 +66,61 @@ function note(freq, debut, duree, vol, forme, lp) {
   fin.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + duree + 0.03);
 }
 const SONS = {
-  ok:     () => note(2730, 0, 0.13, 0.22, 'square', 5000),                                           // bip de caisse
-  deja:   () => { note(2730, 0, 0.07, 0.2, 'square', 5000); note(2730, 0.12, 0.07, 0.2, 'square', 5000); }, // bip-bip
-  err:    () => note(620, 0, 0.42, 0.24, 'square', 2200),                                            // buzz grave
-  annule: () => note(1800, 0, 0.09, 0.18, 'square', 4000),                                           // petit bip
-  vide:   () => note(20, 0, 0.02, 0.0002, 'sine')
+  ok:     () => note(2730, 0, 0.13, 0.5, 'square', 5000),                                           // bip de caisse
+  deja:   () => { note(2730, 0, 0.07, 0.45, 'square', 5000); note(2730, 0.12, 0.07, 0.45, 'square', 5000); }, // bip-bip
+  err:    () => note(620, 0, 0.42, 0.5, 'square', 2200),                                            // buzz grave
+  annule: () => note(1800, 0, 0.09, 0.4, 'square', 4000)                                            // petit bip
 };
-function beep(f) {
+// Le son doit toujours sortir. L'iPhone coupe le moteur audio (« interrupted ») quand la caméra s'ouvre, à l'écran verrouillé ou pendant
+// un appel, et le bouton silencieux le coupe aussi. Donc : réveil à chaque toucher (comme JS4C Control), et second chemin (<audio>) si le premier dort.
+const Moteur = window.AudioContext || window.webkitAudioContext;
+let lecteurSon = null, pretSon = false;
+const fichiers = {};
+function wav(notes) {   // [[fréquence, début, durée], …] -> petit fichier son, même bip que SONS
+  const sr = 22050, n = Math.ceil(sr * (Math.max(...notes.map(x => x[1] + x[2])) + 0.05)), d = new DataView(new ArrayBuffer(44 + n * 2));
+  const txt = (p, s) => { for (let k = 0; k < s.length; k++) d.setUint8(p + k, s.charCodeAt(k)); };
+  txt(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); txt(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); txt(36, 'data'); d.setUint32(40, n * 2, true);
+  notes.forEach(([f, t0, dur]) => { for (let k = 0; k < dur * sr; k++) {
+    const t = k / sr, e = Math.min(1, t / 0.004, (dur - t) / 0.02), w = 2 * Math.PI * f * t;
+    d.setInt16(44 + 2 * (Math.floor(t0 * sr) + k), 32767 * 0.6 * e * (Math.sin(w) + (f < 3000 ? Math.sin(3 * w) / 6 : 0)) / 1.17, true);
+  } });
+  return URL.createObjectURL(new Blob([d.buffer], { type: 'audio/wav' }));
+}
+const NOTES = { ok: [[2730, 0, 0.13]], deja: [[2730, 0, 0.07], [2730, 0.12, 0.07]], err: [[620, 0, 0.42]], annule: [[1800, 0, 0.09]], vide: [[20, 0, 0]] };
+function secoursSon(type) {
+  lecteurSon = lecteurSon || new Audio();
+  lecteurSon.src = fichiers[type] = fichiers[type] || wav(NOTES[type]);
+  return lecteurSon.play();
+}
+function reveiller() {
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}   // iPhone : même en mode silencieux
   try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') audio.resume();
-    const type = f >= 800 ? 'ok' : f >= 500 ? 'annule' : f >= 400 ? 'deja' : f >= 100 ? 'err' : 'vide';
-    SONS[type]();
-    if (type !== 'vide') { try { navigator.vibrate && navigator.vibrate(type === 'ok' ? 60 : [80, 60, 80]); } catch (e) {} }
+    if (!Moteur) return;
+    if (!audio || audio.state === 'closed') audio = new Moteur();
+    if (audio.state !== 'running') { const p = audio.resume(); if (p && p.catch) p.catch(() => {}); }
   } catch (e) {}
+}
+function toucher() {   // un vrai toucher : le téléphone autorise le son
+  reveiller();
+  if (!pretSon) { pretSon = true; try { secoursSon('vide').catch(() => { pretSon = false; }); } catch (e) { pretSon = false; } }
+}
+['pointerdown', 'touchend', 'click', 'keydown'].forEach(x => document.addEventListener(x, toucher, { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && audio) reveiller(); });
+function beep(f) {
+  const type = f >= 800 ? 'ok' : f >= 500 ? 'annule' : f >= 400 ? 'deja' : f >= 100 ? 'err' : 'vide';
+  reveiller();
+  if (type === 'vide') return;
+  try { navigator.vibrate && navigator.vibrate(type === 'ok' ? 60 : [80, 60, 80]); } catch (e) {}
+  const second = () => { try { secoursSon(type).catch(() => { if (audio) audio.resume().then(() => SONS[type]()).catch(() => {}); }); } catch (e) {} };
+  if (!audio || audio.state !== 'running') { second(); return; }
+  const a = audio, t = a.currentTime;
+  try { SONS[type](); } catch (e) { second(); return; }
+  setTimeout(() => {   // « running » mais figé (arrive sur iPhone après la caméra) : on refait un moteur neuf
+    if (a !== audio || a.currentTime !== t) return;
+    try { a.close(); } catch (e) {}
+    audio = null; second(); reveiller();
+  }, 250);
 }
 
 function show(cls, t, c, i, m, undo) {
@@ -90,7 +131,9 @@ function show(cls, t, c, i, m, undo) {
   $('undo').style.display = undo ? 'inline-block' : 'none';
 }
 
-async function api(body) {
+let enCours = 0;   // envois pas encore finis
+async function api(body) { enCours++; try { return await api1(body); } finally { enCours--; } }
+async function api1(body) {
   body.k = cle;
   const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
   const j = await r.json();

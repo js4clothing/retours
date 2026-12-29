@@ -22,7 +22,7 @@ function secours() {   // l'ouvrier ne marche pas sur ce téléphone : jsQR dans
   const s = document.createElement('script'); s.src = 'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'; document.head.appendChild(s);
 }
 try {
-  ouvrier = new Worker('lecteur.js?v=17');
+  ouvrier = new Worker('lecteur.js?v=18');
   ouvrier.onmessage = e => { if (e.data.mort) secours(); else finLecture(e.data.t); };
   ouvrier.onerror = secours;
 } catch (e) { secours(); }
@@ -78,10 +78,23 @@ async function demarrer() {
     try { const p = stream.getVideoTracks()[0], c = p.getCapabilities ? p.getCapabilities() : {}; if ((c.focusMode || []).indexOf('continuous') >= 0) p.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); } catch (e) {}
     scanning = true; m.style.display = 'none'; $('cam').classList.add('on'); majBouton();
     raf = requestAnimationFrame(boucle);
+    beep(600);   // petit bip : la caméra est prête et le son marche
   } catch (e) {
     arreter();
     m.innerHTML = '<div>Caméra refusée ou indisponible.<br>Autorise la caméra pour « Retours JS4 » dans Réglages, ou tape le code en dessous.</div>';
   }
+}
+
+// L'app reste dans le téléphone (sw.js) et s'ouvre tout de suite ; une nouvelle version s'installe seule, jamais pendant un scan ou un envoi.
+let nouvelle = false, majApp = () => {};
+function recharger() {
+  if (!nouvelle || scanning || enCours || $('code').value || $('setup').style.display === 'block') return;
+  nouvelle = false; location.reload();
+}
+if ('serviceWorker' in navigator) {
+  let avant = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (avant) { nouvelle = true; recharger(); } avant = true; });
+  navigator.serviceWorker.register('sw.js').then(x => { majApp = () => { x.update().catch(() => {}); }; }).catch(() => {});
 }
 
 function arreter() {
@@ -89,7 +102,7 @@ function arreter() {
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   $('v').srcObject = null; $('cam').classList.remove('on');
   const m = $('camMsg'); m.style.display = 'flex'; m.innerHTML = '<div>Scanner arrêté.<br>Touche le carré rouge pour reprendre.</div>';
-  majBouton();
+  majBouton(); recharger();
 }
 
 function ouvrirSetup(msg) { $('setup').style.display = 'block'; $('cleErr').textContent = msg || ''; $('cleIn').value = cle; }
@@ -146,5 +159,5 @@ $('tabs').addEventListener('click', e => {
 appliquerMode();
 if (!cle) ouvrirSetup(''); else { charger(); chargerBase(); }
 // Liste des commandes tenue à jour : à l'ouverture, au retour dans l'app et toutes les 3 min.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) chargerBase(); });
-setInterval(() => { if (!document.hidden) { compter(); baseT = 0; chargerBase(); } }, 180000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { chargerBase(); majApp(); recharger(); } });
+setInterval(() => { if (!document.hidden) { compter(); baseT = 0; chargerBase(); recharger(); } }, 180000);
